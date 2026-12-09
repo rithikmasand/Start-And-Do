@@ -1,0 +1,5 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+tzdata>=2025.1
+turso_serverless>=0.1,<1
+python-dotenv>=1,<2

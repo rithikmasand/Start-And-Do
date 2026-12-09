@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { RankId } from "@/lib/ranks";
 
 type RankBadgeProps = {
@@ -5,17 +6,31 @@ type RankBadgeProps = {
   size?: "sm" | "md";
   impact?: boolean;
   reveal?: boolean;
+  sheen?: boolean;
 };
 
-export function RankBadge({ id, size = "md", impact = false, reveal = false }: RankBadgeProps) {
+export function RankBadge({ id, size = "md", impact = false, reveal = false, sheen = false }: RankBadgeProps) {
+  const sheenId = useId();
+  const shape = shapeFor(id);
   const className = ["rank-badge", impact ? "is-impact" : "", reveal ? "is-reveal" : ""].filter(Boolean).join(" ");
 
   return (
-    <div className={className} data-size={size} data-rank={id}>
+    <span className={className} data-size={size} data-rank={id}>
       <svg viewBox="0 0 72 72" aria-hidden="true">
-        {shapeFor(id)}
+        {sheen && <defs>
+          <mask id={`${sheenId}-mask`} style={{ maskType: "alpha" }}>{shape}</mask>
+          <linearGradient id={`${sheenId}-light`} x2="100%" y2="50%">
+            <stop offset="0%" stopColor="#fff" stopOpacity="0" />
+            <stop offset="48%" stopColor="#fff" stopOpacity=".78" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </linearGradient>
+        </defs>}
+        {shape}
+        {sheen && <g mask={`url(#${sheenId}-mask)`}>
+          <rect className="rank-badge__sheen" x="-40" y="-10" width="36" height="92" fill={`url(#${sheenId}-light)`} />
+        </g>}
       </svg>
-    </div>
+    </span>
   );
 }
 

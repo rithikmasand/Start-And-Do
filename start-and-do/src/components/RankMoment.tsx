@@ -1,7 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { RankBadge } from "@/components/RankBadge";
+import { RankTakeover } from "@/components/RankTakeover";
 import { progressCopy, rankFor, workdayLabel, type RankState } from "@/lib/ranks";
 
 type Play = "rank-up" | "regular" | "static" | "adamantium";
@@ -9,23 +10,38 @@ type Phase = "hold" | "fill" | "overshoot" | "impact" | "reveal" | "done";
 
 type RankMomentProps = {
   previousWorkdays: number;
+  previousRank?: RankState;
+  currentRank?: RankState;
   workdays: number;
+  credited: boolean;
   finishedGoalsBefore: number;
   finishedGoals: number;
   play: Play;
   finishedExample: string | null;
+  onKeepUsing: () => void;
+  onFinishHere: () => void;
 };
 
 export function RankMoment({
   previousWorkdays,
+  previousRank,
+  currentRank,
   workdays,
+  credited,
   finishedGoalsBefore,
   finishedGoals,
   play,
   finishedExample,
+  onKeepUsing,
+  onFinishHere,
 }: RankMomentProps) {
   const [phase, setPhase] = useState<Phase>("hold");
   const [reduce, setReduce] = useState<boolean | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const dismissTakeover = useCallback(() => {
+    setDismissed(true);
+    setPhase("done");
+  }, []);
 
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -64,11 +80,8 @@ export function RankMoment({
     return () => timers.forEach(window.clearTimeout);
   }, [play, reduce]);
 
-  const previous =
-    play === "adamantium"
-      ? rankFor(workdays, finishedGoalsBefore)
-      : rankFor(previousWorkdays, finishedGoalsBefore);
-  const current = rankFor(workdays, finishedGoals);
+  const previous = previousRank ?? rankFor(play === "adamantium" ? workdays : previousWorkdays, finishedGoalsBefore);
+  const current = currentRank ?? rankFor(workdays, finishedGoals);
   const revealed = phase === "reveal" || phase === "done";
   const showPrevious = (play === "rank-up" || play === "adamantium") && !revealed;
   const display = showPrevious ? previous : current;
@@ -77,8 +90,10 @@ export function RankMoment({
   const motion = barMotion(play, phase);
   const showCheck = play === "regular" && phase !== "hold";
   const showLocked = display.adamantiumLocked && play !== "adamantium";
-  const showUnlock = revealed && play === "rank-up";
-  const showGraduation = revealed && play === "adamantium";
+  const showGraduation = revealed && current.id === "adamantium" && (play === "adamantium" || play === "rank-up");
+  const showUnlock = revealed && play === "rank-up" && !showGraduation;
+  const showTakeover = !dismissed && (play === "rank-up" || play === "adamantium")
+    && (phase === "impact" || revealed);
 
   return (
     <section className="rank-moment" aria-label="Rank">
@@ -102,6 +117,9 @@ export function RankMoment({
         <p className="rank-caption">{progressCopy(captionRank)}</p>
       ) : null}
       {showLocked ? <p className="rank-caption">Finish one goal to unlock Adamantium.</p> : null}
+      <p className="rank-caption" role="status">
+        {credited ? "Today added one workday." : "Today already counted. Your progress is saved."}
+      </p>
       {showGraduation ? (
         <div className="graduation-copy">
           <p>You’ve shown determination and discipline by coming back and doing the work. Keep going.</p>
@@ -113,6 +131,14 @@ export function RankMoment({
         {showGraduation ? `Adamantium unlocked. ${workdayLabel(workdays)}.` : ""}
         {showLocked ? "Finish one goal to unlock Adamantium." : ""}
       </p>
+      {showTakeover && <RankTakeover
+        rank={current}
+        finishedExample={finishedExample}
+        reducedMotion={reduce === true}
+        onDismiss={dismissTakeover}
+        onKeepUsing={onKeepUsing}
+        onFinishHere={onFinishHere}
+      />}
     </section>
   );
 }

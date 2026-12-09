@@ -3,88 +3,23 @@ export type Step = {
   doneWhen: string;
 };
 
-const LAB_SEQUENCE: Step[] = [
-  {
-    action: "Paste the results table into your draft.",
-    doneWhen: "The results table is in the draft.",
-  },
-  {
-    action: "Write one sentence under the table about what the numbers show.",
-    doneWhen: "One sentence is under the table.",
-  },
-  {
-    action: "Write the introduction.",
-    doneWhen: "A rough introduction is in the draft.",
-  },
-  {
-    action: "Add the method as three short steps.",
-    doneWhen: "Three method steps are in the draft.",
-  },
-  {
-    action: "Read the draft once and fix one unclear sentence.",
-    doneWhen: "One sentence is clearer than it was.",
-  },
-  {
-    action: "Export the draft and open the submission page.",
-    doneWhen: "The file and the submission page are both open.",
-  },
-];
-
-export function suggestStart(puttingOff: string): Step & { finishLine: string } {
+export function suggestStep(puttingOff: string): Step {
   const raw = puttingOff.trim().replace(/\s+/g, " ");
-
   if (/lab\s*report/i.test(raw)) {
     return {
-      finishLine: "Lab report submitted.",
-      ...LAB_SEQUENCE[0],
+      action: "Paste the results table into your draft.",
+      doneWhen: "The results table is in the draft.",
     };
   }
 
-  if (/introduction/i.test(raw)) {
-    return {
-      finishLine: "Introduction written.",
-      action: "Write the introduction.",
-      doneWhen: "A rough introduction is in the draft.",
-    };
-  }
-
-  const finishLine = finishLineFor(raw);
   const action = firstActionFor(raw);
-  return { finishLine, action, doneWhen: doneWhenFor(action) };
+  return { action, doneWhen: doneWhenFor(action) };
 }
 
 export function shrinkFrom(root: string, step: number): Step {
   const chain = chainFor(root);
   const index = (Math.max(step, 1) - 1) % chain.length;
   return chain[index];
-}
-
-export function suggestNext(input: { puttingOff: string; finishLine: string; completedCount: number }): Step {
-  if (/lab\s*report/i.test(input.puttingOff) || /lab report/i.test(input.finishLine)) {
-    if (input.completedCount < LAB_SEQUENCE.length) {
-      return LAB_SEQUENCE[input.completedCount];
-    }
-    return {
-      action: "Fix one formatting issue, then stop.",
-      doneWhen: "That one issue is fixed.",
-    };
-  }
-
-  const pool = [
-    {
-      action: "Add the next missing piece in one rough paragraph.",
-      doneWhen: "That paragraph is in the document.",
-    },
-    {
-      action: "Find the requirement you were avoiding and write what’s left in one line.",
-      doneWhen: "What’s left is written down.",
-    },
-    {
-      action: "Read the last thing you wrote and add the next sentence.",
-      doneWhen: "One new sentence is there.",
-    },
-  ];
-  return pool[input.completedCount % pool.length];
 }
 
 export function normalizeUrl(value: string): string | null {
@@ -186,27 +121,9 @@ function otherWaysIn(): Step[] {
   ];
 }
 
-function finishLineFor(raw: string): string {
-  let core = raw
-    .replace(/^(please\s+)?(i need to|i have to|i should|need to|have to)\s+/i, "")
-    .replace(/^(finish|complete|submit|do|start)\s+/i, "")
-    .replace(/^(my|the|a|an)\s+/i, "")
-    .replace(/[.?!]+$/g, "")
-    .trim();
-
-  if (!core) core = raw.replace(/[.?!]+$/g, "").trim();
-  const titled = core.charAt(0).toUpperCase() + core.slice(1);
-
-  if (/report|essay|paper|assignment|homework|application/i.test(core)) {
-    return `${titled} submitted.`;
-  }
-  if (/email|message/i.test(core)) return `${titled} sent.`;
-  return `${titled} finished.`;
-}
-
 function firstActionFor(raw: string): string {
   if (/email|message/i.test(raw)) return "Write the first sentence of the message.";
-  if (/read/i.test(raw)) return "Open it and read the first paragraph.";
+  if (/\bread\b/i.test(raw)) return "Open it and read the first paragraph.";
   if (/slide|deck|presentation/i.test(raw)) return "Open the deck and write the title on the first slide.";
   return "Open your work and write one rough sentence about it.";
 }

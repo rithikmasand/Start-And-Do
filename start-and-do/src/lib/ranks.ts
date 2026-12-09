@@ -1,15 +1,7 @@
-export const RANK_LADDER = [
-  { id: "bronze", name: "Bronze", at: 1 },
-  { id: "silver", name: "Silver", at: 7 },
-  { id: "gold", name: "Gold", at: 21 },
-  { id: "platinum", name: "Platinum", at: 45 },
-  { id: "diamond", name: "Diamond", at: 75 },
-  { id: "titanium", name: "Titanium", at: 120 },
-  { id: "vibranium", name: "Vibranium", at: 180 },
-  { id: "adamantium", name: "Adamantium", at: 250 },
-] as const;
+import ladder from "../../backend/rank-ladder.json";
 
-export type RankId = (typeof RANK_LADDER)[number]["id"] | "none";
+export const RANK_LADDER = ladder;
+export type RankId = string;
 
 export type RankState = {
   id: RankId;

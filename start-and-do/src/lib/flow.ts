@@ -1,9 +1,10 @@
-import { addWorkday, rankFor, seedWorkdays } from "@/lib/ranks";
-import { shrinkFrom, suggestNext, suggestStart } from "@/lib/suggestions";
+import { addWorkday, rankFor, seedWorkdays, type RankState } from "@/lib/ranks";
+import { shrinkFrom, suggestStep, type Step } from "@/lib/suggestions";
 
-export type PreviewId = "gold" | "regular" | "adamantium";
+export type PreviewId = "bronze" | "gold" | "regular" | "adamantium";
 
 export const PREVIEW_WORKDAYS: Record<PreviewId, number> = {
+  bronze: 0,
   gold: 20,
   regular: 10,
   adamantium: 249,
@@ -22,19 +23,19 @@ export type Goal = {
   doneWhen: string;
   shrinkRoot: string;
   shrinkStep: number;
+  stepOptIn: boolean;
 };
 
 export type CreditPlay = "rank-up" | "regular" | "static";
 
 export type Completion = {
   goalId: string;
-  action: string;
   previousWorkdays: number;
+  previousRank?: RankState;
   workdays: number;
   finishedGoalsBefore: number;
   credited: boolean;
   goalFinished: boolean;
-  finishLine: string;
   creditPlay: CreditPlay;
   adamantiumUnlock: boolean;
 };
@@ -43,7 +44,6 @@ export type Screen = "start" | "do" | "complete" | "resume" | "close";
 
 export type AppState = {
   preview: PreviewId;
-  seeded: boolean;
   screen: Screen;
   draft: string;
   goals: Goal[];
@@ -54,16 +54,17 @@ export type AppState = {
 };
 
 export type AppAction =
-  | { type: "seed" }
   | { type: "set-preview"; preview: PreviewId }
   | { type: "draft"; value: string }
   | { type: "begin" }
   | { type: "edit-goal"; patch: GoalPatch }
-  | { type: "shrink" }
-  | { type: "done" }
+  | { type: "suggest-step"; step?: Step; next?: boolean }
+  | { type: "shrink"; step?: Step }
+  | { type: "done"; proofReview?: string }
   | { type: "keep-going" }
-  | { type: "done-for-today" }
-  | { type: "finish-goal" }
+  | { type: "resume-timing" }
+  | { type: "done-for-today"; graceReview?: string }
+  | { type: "finish-goal"; proofReview?: string }
   | { type: "resume"; goalId: string }
   | { type: "pick-different" }
   | { type: "start-something-else" }
@@ -71,20 +72,10 @@ export type AppAction =
   | { type: "finish-here" }
   | { type: "reset" };
 
-type GoalPatch = Partial<Pick<Goal, "finishLine" | "currentAction" | "doneWhen" | "link">>;
+type GoalPatch = Partial<Pick<Goal, "puttingOff" | "currentAction" | "doneWhen" | "link">>;
 
-export function initialState(): AppState {
-  return {
-    preview: "gold",
-    seeded: false,
-    screen: "start",
-    draft: "",
-    goals: [],
-    activeGoalId: null,
-    workdays: [],
-    completion: null,
-    nextGoalNumber: 1,
-  };
+export function initialState(preview: PreviewId = "gold"): AppState {
+  return blankPreview(preview);
 }
 
 export function finishedCount(state: AppState): number {
@@ -97,30 +88,27 @@ export function activeGoal(state: AppState): Goal | null {
 
 export function reducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
-    case "seed":
-      if (state.seeded) return state;
-      return { ...blankPreview(state.preview), seeded: true };
     case "set-preview":
-      return { ...blankPreview(action.preview), seeded: true };
+      return blankPreview(action.preview);
     case "reset":
-      return { ...blankPreview(state.preview), seeded: true };
+      return blankPreview(state.preview);
     case "draft":
       return { ...state, draft: action.value };
     case "begin": {
       const puttingOff = state.draft.trim();
       if (!puttingOff) return state;
-      const suggestion = suggestStart(puttingOff);
       const goal: Goal = {
         id: `goal-${state.nextGoalNumber}`,
         puttingOff,
-        finishLine: suggestion.finishLine,
+        finishLine: puttingOff,
         link: "",
         status: "active",
         completed: [],
-        currentAction: suggestion.action,
-        doneWhen: suggestion.doneWhen,
-        shrinkRoot: suggestion.action,
+        currentAction: "",
+        doneWhen: "",
+        shrinkRoot: "",
         shrinkStep: 0,
+        stepOptIn: false,
       };
       return {
         ...state,
@@ -135,16 +123,23 @@ export function reducer(state: AppState, action: AppAction): AppState {
     case "edit-goal":
       return mapActive(state, (goal) => {
         const next = { ...goal, ...action.patch };
+        if (action.patch.puttingOff !== undefined) next.finishLine = action.patch.puttingOff;
         if (action.patch.currentAction !== undefined && action.patch.currentAction !== goal.currentAction) {
           next.shrinkRoot = action.patch.currentAction;
           next.shrinkStep = 0;
         }
         return next;
       });
+    case "suggest-step":
+      return mapActive(state, (goal) => {
+        if (!action.step && !action.next && goal.currentAction.trim()) return { ...goal, stepOptIn: true };
+        const step = action.step ?? (action.next ? shrinkFrom(goal.currentAction, 2) : suggestStep(goal.puttingOff));
+        return { ...goal, currentAction: step.action, doneWhen: step.doneWhen, shrinkRoot: step.action, shrinkStep: 0, stepOptIn: true };
+      });
     case "shrink":
       return mapActive(state, (goal) => {
         const shrinkStep = goal.shrinkStep + 1;
-        const shrunk = shrinkFrom(goal.shrinkRoot, shrinkStep);
+        const shrunk = action.step ?? shrinkFrom(goal.shrinkRoot, shrinkStep);
         return {
           ...goal,
           shrinkStep,
@@ -152,52 +147,8 @@ export function reducer(state: AppState, action: AppAction): AppState {
           doneWhen: shrunk.doneWhen,
         };
       });
-    case "done": {
-      const goal = activeGoal(state);
-      if (!goal || !goal.currentAction.trim()) return state;
-      const { dates, credited } = addWorkday(state.workdays);
-      const finishedGoalsBefore = finishedCount(state);
-      const previousWorkdays = state.workdays.length;
-      const workdays = dates.length;
-      const creditPlay: CreditPlay = !credited
-        ? "static"
-        : rankFor(previousWorkdays, finishedGoalsBefore).id !== rankFor(workdays, finishedGoalsBefore).id
-          ? "rank-up"
-          : "regular";
-      const completed = [...goal.completed, goal.currentAction.trim()];
-      const next = suggestNext({
-        puttingOff: goal.puttingOff,
-        finishLine: goal.finishLine,
-        completedCount: completed.length,
-      });
-      const updated: Goal = {
-        ...goal,
-        status: "active",
-        completed,
-        currentAction: next.action,
-        doneWhen: next.doneWhen,
-        shrinkRoot: next.action,
-        shrinkStep: 0,
-      };
-      return {
-        ...state,
-        workdays: dates,
-        goals: state.goals.map((item) => (item.id === goal.id ? updated : item)),
-        screen: "complete",
-        completion: {
-          goalId: goal.id,
-          action: goal.currentAction.trim(),
-          previousWorkdays,
-          workdays,
-          finishedGoalsBefore,
-          credited,
-          goalFinished: false,
-          finishLine: goal.finishLine,
-          creditPlay,
-          adamantiumUnlock: false,
-        },
-      };
-    }
+    case "done":
+      return recordProgress(state, false);
     case "keep-going": {
       const goal = activeGoal(state);
       if (!goal || goal.status === "finished") return state;
@@ -209,6 +160,7 @@ export function reducer(state: AppState, action: AppAction): AppState {
         screen: "resume",
       };
     case "finish-goal": {
+      if (state.screen === "do") return recordProgress(state, true);
       const goal = activeGoal(state);
       if (!goal || goal.status === "finished" || !state.completion) return state;
       const goals = state.goals.map((item) =>
@@ -225,7 +177,7 @@ export function reducer(state: AppState, action: AppAction): AppState {
         completion: {
           ...state.completion,
           goalFinished: true,
-          finishLine: goal.finishLine,
+          previousWorkdays: adamantiumUnlock ? workdays : state.completion.previousWorkdays,
           adamantiumUnlock,
         },
       };
@@ -264,10 +216,42 @@ export function reducer(state: AppState, action: AppAction): AppState {
   }
 }
 
+function recordProgress(state: AppState, finish: boolean): AppState {
+  const goal = activeGoal(state);
+  const title = goal?.puttingOff.trim();
+  if (state.screen !== "do" || !goal || !title || goal.status === "finished") return state;
+
+  const { dates, credited } = addWorkday(state.workdays);
+  const finishedGoalsBefore = finishedCount(state);
+  const previousRank = rankFor(state.workdays.length, finishedGoalsBefore);
+  const rank = rankFor(dates.length, finishedGoalsBefore + Number(finish));
+  const unlocked = previousRank.id !== rank.id;
+  const completedGoal: Goal = {
+    ...goal,
+    puttingOff: title,
+    finishLine: title,
+    status: finish ? "finished" : "active",
+    completed: [...goal.completed, finish
+      ? title : goal.stepOptIn && goal.currentAction.trim() ? goal.currentAction.trim() : title],
+  };
+
+  return {
+    ...state,
+    goals: state.goals.map((item) => item.id === goal.id ? completedGoal : item),
+    workdays: dates,
+    screen: "complete",
+    completion: {
+      goalId: goal.id, previousWorkdays: state.workdays.length,
+      workdays: dates.length, finishedGoalsBefore, credited, goalFinished: finish,
+      creditPlay: unlocked ? "rank-up" : credited ? "regular" : "static",
+      adamantiumUnlock: unlocked && rank.id === "adamantium",
+    },
+  };
+}
+
 function blankPreview(preview: PreviewId): AppState {
   return {
     preview,
-    seeded: false,
     screen: "start",
     draft: "",
     goals: [],

@@ -1,136 +1,74 @@
 "use client";
 
-import { PrimaryButton } from "@/components/PrimaryButton";
+import Link from "next/link";
+import { proofLabel, type ProofReceipt } from "@/lib/progress";
 import { RankBadge } from "@/components/RankBadge";
-import type { Goal, PreviewId } from "@/lib/flow";
-import { PREVIEW_WORKDAYS } from "@/lib/flow";
-import { rankFor, workdayLabel } from "@/lib/ranks";
+import { RANK_LADDER, type RankState } from "@/lib/ranks";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { PREVIEW_WORKDAYS, type Goal, type PreviewId } from "@/lib/flow";
 
 type StartScreenProps = {
-  draft: string;
-  preview: PreviewId;
-  workdayCount: number;
-  finishedGoals: number;
+  preview?: PreviewId;
+  rank: RankState;
   goals: Goal[];
-  onDraft: (value: string) => void;
-  onStart: () => void;
+  proofResults: Record<string, ProofReceipt>;
+  onCreate: () => void;
   onPreview: (preview: PreviewId) => void;
   onResume: (goalId: string) => void;
-  onReset: () => void;
+  onReset?: () => void;
 };
 
 const PREVIEWS: { id: PreviewId; label: string }[] = [
-  { id: "gold", label: "20 workdays · Gold unlock" },
-  { id: "regular", label: "10 workdays · regular day" },
-  { id: "adamantium", label: "249 workdays · Adamantium locked" },
+  { id: "bronze", label: "First workday" },
+  { id: "regular", label: "Regular day" },
+  { id: "gold", label: "Unlock Gold" },
+  { id: "adamantium", label: "Unlock Adamantium" },
 ];
 
-export function StartScreen({
-  draft,
-  preview,
-  workdayCount,
-  finishedGoals,
-  goals,
-  onDraft,
-  onStart,
-  onPreview,
-  onResume,
-  onReset,
-}: StartScreenProps) {
-  const rank = rankFor(workdayCount, finishedGoals);
-  const paused = goals.filter((goal) => goal.status !== "finished");
-  const finished = goals.filter((goal) => goal.status === "finished");
-
+export function StartScreen({ preview, rank, goals, proofResults, onCreate, onPreview, onResume, onReset }: StartScreenProps) {
+  const pending = goals.filter((goal) => goal.status !== "finished");
   return (
     <div className="screen-stack">
-      <header className="topbar">
-        <p className="wordmark">Start and Do</p>
-        <p className="rank-chip">
-          <RankBadge id={rank.id} size="sm" />
-          <span>
-            {rank.name}
-            <span className="rank-chip__count">{workdayLabel(workdayCount)}</span>
-          </span>
-        </p>
-      </header>
-
-      <form
-        className="stack-lg"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onStart();
-        }}
-      >
-        <label className="ask-label" htmlFor="putting-off">
-          What are you putting off?
-        </label>
-        <input
-          id="putting-off"
-          className="ask-input"
-          value={draft}
-          placeholder="Finish my lab report"
-          autoComplete="off"
-          onChange={(event) => onDraft(event.target.value)}
-        />
-        <PrimaryButton type="submit" disabled={!draft.trim()}>
-          Start and do
-        </PrimaryButton>
-      </form>
-
-      <fieldset className="preview-box">
-        <legend>Practice ranks</legend>
-        <p className="hint">Sample progress for this visit. Switching clears the session. A real save arrives in the next stage.</p>
-        <div className="chip-row" role="radiogroup" aria-label="Practice ranks">
-          {PREVIEWS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="chip"
-              role="radio"
-              aria-checked={preview === item.id}
-              onClick={() => onPreview(item.id)}
-            >
-              {item.label}
-            </button>
+      <h1 className="accomplishment">To-Do</h1>
+      {pending.length ? (
+        <section className="saved-grid" aria-label="Pending goals">
+          {pending.map((goal) => (
+            <article key={goal.id} className="saved-card">
+              <h2 className="saved-title">{goal.puttingOff}</h2>
+              {proofResults[goal.id] && <p className="hint">{proofLabel[proofResults[goal.id].verdict]}</p>}
+              <button type="button" className="secondary-btn" onClick={() => onResume(goal.id)}>Resume</button>
+            </article>
+          ))}
+        </section>
+      ) : <p className="hint">Your pending goals will show up here.</p>}
+      <PrimaryButton onClick={onCreate}>Start a goal</PrimaryButton>
+      <details className="preview-box">
+        <summary>Rank ladder</summary>
+        <div className="ladder" aria-label="Rank thresholds">
+          {RANK_LADDER.map((tier) => (
+            <div className="ladder-tier" key={tier.id} data-current={rank.id === tier.id ? "true" : undefined}>
+              <RankBadge id={tier.id} size="sm" />
+              <div><span>{tier.name}</span><small>{tier.at} {tier.at === 1 ? "day" : "days"}</small></div>
+            </div>
           ))}
         </div>
-        <p className="hint">This visit starts at {PREVIEW_WORKDAYS[preview]} workdays, not counting today.</p>
-      </fieldset>
-
-      {paused.length > 0 ? (
-        <section className="stack" aria-label="Saved tasks">
-          {paused.map((goal) => (
-            <article key={goal.id} className="saved-card">
-              <p className="kicker">Still going</p>
-              <h2 className="saved-title">{goal.finishLine}</h2>
-              <p>{goal.currentAction}</p>
-              <p className="hint">
-                {goal.completed.length === 1 ? "1 action done" : `${goal.completed.length} actions done`}
-              </p>
-              <button type="button" className="secondary-btn" onClick={() => onResume(goal.id)}>
-                Resume
+      </details>
+      {preview ? (
+        <details className="preview-box">
+          <summary>Try another rank preview</summary>
+          <p className="hint">Sample progress starts at {PREVIEW_WORKDAYS[preview]} workdays. Switching resets this practice session.</p>
+          <div className="chip-row" aria-label="Practice ranks">
+            {PREVIEWS.map((item) => (
+              <button key={item.id} type="button" className="chip" aria-pressed={preview === item.id}
+                onClick={() => { if (preview !== item.id) onPreview(item.id); }}>
+                {item.label}
               </button>
-            </article>
-          ))}
-        </section>
-      ) : null}
-
-      {finished.length > 0 ? (
-        <section className="stack" aria-label="Finished goals">
-          {finished.map((goal) => (
-            <article key={goal.id} className="saved-card">
-              <p className="kicker">Finished</p>
-              <h2 className="saved-title">{goal.finishLine}</h2>
-            </article>
-          ))}
-        </section>
-      ) : null}
-
-      {goals.length > 0 ? (
-        <button type="button" className="reset-btn" onClick={onReset}>
-          Reset this practice
-        </button>
-      ) : null}
+            ))}
+          </div>
+          {!!goals.length && <button type="button" className="reset-btn" onClick={onReset}>Reset this practice</button>}
+        </details>
+      ) : <Link className="preview-label rank-demo-link" href="/preview">Try a rank demo</Link>}
+      {preview && <Link className="preview-label rank-demo-link" href="/">Back to saved progress</Link>}
     </div>
   );
 }

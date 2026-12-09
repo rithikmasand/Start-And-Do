@@ -7,9 +7,10 @@ type CloseScreenProps = {
   workdayCount: number;
   example: string | null;
   onBack: () => void;
+  practice: boolean;
 };
 
-export function CloseScreen({ workdayCount, example, onBack }: CloseScreenProps) {
+export function CloseScreen({ workdayCount, example, onBack, practice }: CloseScreenProps) {
   return (
     <div className="screen-stack">
       <header className="topbar">
@@ -17,7 +18,7 @@ export function CloseScreen({ workdayCount, example, onBack }: CloseScreenProps)
       </header>
       <RankBadge id="adamantium" />
       <h1 className="accomplishment">You can stop here.</h1>
-      <p>{workdayLabel(workdayCount)}. The practice session is still in this tab if you want it.</p>
+      <p>{workdayLabel(workdayCount)}. {practice ? "The practice session is still in this tab if you want it." : "Your progress is saved."}</p>
       {example ? <p>Finished goal: {example}</p> : null}
       <button type="button" className="secondary-btn" onClick={onBack}>
         Back to the app
