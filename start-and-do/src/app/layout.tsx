@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/inter";
+import { StartupReveal } from "@/components/StartupReveal";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,5 +10,12 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return (
+    <html lang="en">
+      <body>
+        {children}
+        <StartupReveal />
+      </body>
+    </html>
+  );
 }

@@ -40,7 +40,7 @@ export function StartScreen({ preview, rank, goals, proofResults, onCreate, onPr
             </article>
           ))}
         </section>
-      ) : <p className="hint">Your pending goals will show up here.</p>}
+      ) : <p className="panel hint">Your pending goals will show up here.</p>}
       <PrimaryButton onClick={onCreate}>Start a goal</PrimaryButton>
       <details className="preview-box">
         <summary>Rank ladder</summary>
